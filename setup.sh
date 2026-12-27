@@ -1,933 +1,998 @@
-#!/usr/bin/env bash
-set -e
+name: Build Hachi JAR
 
-mkdir -p src/main/java/com/example/hachi/network
-mkdir -p src/main/java/com/example/hachi/client
-mkdir -p src/main/resources/META-INF
-mkdir -p src/main/resources/assets/hachi/lang
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
 
-cat > settings.gradle <<'EOF'
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        maven { url = 'https://maven.minecraftforge.net/' }
-    }
-}
-EOF
+permissions:
+  contents: read
 
-cat > gradle.properties <<'EOF'
-org.gradle.jvmargs=-Xmx3G
-EOF
+concurrency:
+  group: hachi-${{ github.ref }}
+  cancel-in-progress: true
 
-cat > build.gradle <<'EOF'
-plugins {
-    id 'eclipse'
-    id 'idea'
-    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
-}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-version = '1.0.0'
-group = 'com.example.hachi'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
 
-minecraft {
-    mappings channel: 'official', version: '1.20.1'
+      - name: Generate Files and Build
+        run: |
+          set -euo pipefail
 
-    runs {
-        client {
-            workingDirectory project.file('run')
-            mods {
-                hachi {
-                    source sourceSets.main
-                }
+          rm -rf hachi
+          mkdir -p hachi/src/main/java/com/example/hachi/network
+          mkdir -p hachi/src/main/java/com/example/hachi/client
+          mkdir -p hachi/src/main/resources/META-INF
+          mkdir -p hachi/src/main/resources/assets/hachi/lang
+
+          cd hachi
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.minecraftforge.net/' }
+              }
+          }
+
+          rootProject.name = 'hachi'
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8
+          org.gradle.daemon=false
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'eclipse'
+              id 'idea'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+
+          version = '1.0.0'
+          group = 'com.example.hachi'
+
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+
+              runs {
+                  client {
+                      workingDirectory project.file('run')
+                      mods {
+                          hachi {
+                              source sourceSets.main
+                          }
+                      }
+                  }
+                  server {
+                      workingDirectory project.file('run')
+                      mods {
+                          hachi {
+                              source sourceSets.main
+                          }
+                      }
+                  }
+              }
+          }
+
+          dependencies {
+              minecraft "net.minecraftforge:forge:1.20.1-47.3.0"
+          }
+
+          tasks.withType(ProcessResources).configureEach {
+              duplicatesStrategy = DuplicatesStrategy.INCLUDE
+          }
+          EOF
+
+          cat > src/main/resources/META-INF/mods.toml <<'EOF'
+          modLoader="javafml"
+          loaderVersion="[47,)"
+          license="MIT"
+
+          [[mods]]
+          modId="hachi"
+          version="1.0.0"
+          displayName="Hachi - 『捌』"
+          description='''按 R 键释放『捌』：随机斩击前方范围内 1 个生物，造成固定 5 点 + 当前生命 5% 的伤害，并自动斩落袭来的远程攻击。'''
+
+          [[dependencies.hachi]]
+              modId="forge"
+              mandatory=true
+              versionRange="[47,)"
+              ordering="NONE"
+              side="BOTH"
+
+          [[dependencies.hachi]]
+              modId="minecraft"
+              mandatory=true
+              versionRange="[1.20.1,1.21)"
+              ordering="NONE"
+              side="BOTH"
+          EOF
+
+          cat > src/main/resources/pack.mcmeta <<'EOF'
+          {
+            "pack": {
+              "description": "Hachi resources",
+              "pack_format": 15
             }
-        }
-        server {
-            workingDirectory project.file('run')
-            mods {
-                hachi {
-                    source sourceSets.main
-                }
-            }
-        }
-    }
-}
-
-dependencies {
-    minecraft "net.minecraftforge:forge:1.20.1-47.3.0"
-}
-
-tasks.withType(ProcessResources).configureEach {
-    duplicatesStrategy = DuplicatesStrategy.INCLUDE
-}
-EOF
-
-cat > .gitignore <<'EOF'
-# Gradle
-.gradle/
-build/
-out/
-classes/
-run/
-
-# IDE
-.idea/
-*.iml
-*.ipr
-*.iws
-.vscode/
-.settings/
-.classpath
-.project
-bin/
-.eclipse/
-.classpath
-.project
-
-# OS
-.DS_Store
-Thumbs.db
-EOF
-
-cat > src/main/resources/META-INF/mods.toml <<'EOF'
-modLoader="javafml"
-loaderVersion="[47,)"
-license="MIT"
-
-[[mods]]
-modId="hachi"
-version="1.0.0"
-displayName="Hachi - 『捌』"
-description='''按 R 键释放『捌』：斩击前方 10x5 范围，造成当前生命值 5% 伤害，并自动斩落袭来的远程攻击。'''
-
-[[dependencies.hachi]]
-    modId="forge"
-    mandatory=true
-    versionRange="[47,)"
-    ordering="NONE"
-    side="BOTH"
-
-[[dependencies.hachi]]
-    modId="minecraft"
-    mandatory=true
-    versionRange="[1.20.1,1.21)"
-    ordering="NONE"
-    side="BOTH"
-EOF
-
-cat > src/main/resources/pack.mcmeta <<'EOF'
-{
-  "pack": {
-    "description": "Hachi resources",
-    "pack_format": 15
-  }
-}
-EOF
-
-cat > src/main/resources/assets/hachi/lang/zh_cn.json <<'EOF'
-{
-  "key.categories.hachi": "『捌』斩击",
-  "key.hachi.slash": "释放『捌』"
-}
-EOF
-
-cat > src/main/resources/assets/hachi/lang/en_us.json <<'EOF'
-{
-  "key.categories.hachi": "Hachi Slash",
-  "key.hachi.slash": "Perform Hachi"
-}
-EOF
-
-cat > src/main/java/com/example/hachi/HachiMod.java <<'EOF'
-package com.example.hachi;
-
-import com.example.hachi.network.HachiNetwork;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-
-@Mod(HachiMod.MODID)
-public class HachiMod {
-
-    public static final String MODID = "hachi";
-
-    public HachiMod() {
-        HachiNetwork.init();
-        MinecraftForge.EVENT_BUS.register(this);
-    }
-
-    @SubscribeEvent
-    public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) {
-            HachiSlash.autoDeflectProjectiles(event.getServer());
-        }
-    }
-}
-EOF
-
-cat > src/main/java/com/example/hachi/HachiSlash.java <<'EOF'
-package com.example.hachi;
-
-import com.example.hachi.network.EffectPacket;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.List;
-
-public final class HachiSlash {
-
-    /** 斩击范围：前方长 10 格 */
-    public static final double LENGTH = 10.0;
-
-    /** 斩击范围：宽 5 格 */
-    public static final double WIDTH = 5.0;
-
-    /** 斩击范围：高 3 格 */
-    public static final double HEIGHT = 3.0;
-
-    /** 伤害 = 当前生命值 × 5% */
-    public static final float DAMAGE_RATIO = 0.05F;
-
-    /** 是否对其他玩家生效 */
-    public static final boolean HIT_PLAYERS = false;
-
-    /** 自动斩落远程攻击的检测半径 */
-    public static final double DEFLECT_RANGE = 6.0;
-
-    private HachiSlash() {
-    }
-
-    // ================= 按键释放 =================
-    public static void performSlash(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
-
-        Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
-        Vec3 side = new Vec3(-forward.z, 0.0, forward.x);
-
-        Vec3 start = player.position();
-        Vec3 end = start.add(forward.scale(LENGTH));
-
-        Vec3 a = start.add(side.scale(WIDTH / 2.0));
-        Vec3 b = start.add(side.scale(-WIDTH / 2.0));
-        Vec3 c = end.add(side.scale(WIDTH / 2.0));
-        Vec3 d = end.add(side.scale(-WIDTH / 2.0));
-
-        double minX = Math.min(Math.min(a.x, b.x), Math.min(c.x, d.x));
-        double maxX = Math.max(Math.max(a.x, b.x), Math.max(c.x, d.x));
-        double minZ = Math.min(Math.min(a.z, b.z), Math.min(c.z, d.z));
-        double maxZ = Math.max(Math.max(a.z, b.z), Math.max(c.z, d.z));
-
-        AABB box = new AABB(minX, player.getY() - 0.5, minZ, maxX, player.getY() + HEIGHT, maxZ);
-
-        List<EffectPacket.Entry> effects = new ArrayList<>();
-
-        // ---------- 1. 范围内所有生物 ----------
-        // 不破坏方块，也不做视线检测：前方被墙挡住时依然能锁定并斩中。
-        List<Entity> entities = level.getEntities(player, box, e ->
-                e != player
-                        && e instanceof LivingEntity living
-                        && living.isAlive()
-                        && living.isAttackable()
-                        && (HIT_PLAYERS || !(living instanceof Player)));
-
-        for (Entity entity : entities) {
-            LivingEntity living = (LivingEntity) entity;
-
-            float amount = living.getHealth() * DAMAGE_RATIO;
-            if (amount <= 0.0F) {
-                continue;
-            }
-
-            applyUnblockable(living, amount);
-
-            if (living instanceof Mob mob && mob.isAlive()) {
-                mob.setTarget(player);
-            }
-
-            effects.add(EffectPacket.Entry.of(entity));
-        }
-
-        // ---------- 2. 范围内的远程攻击 ----------
-        List<Entity> projectiles = level.getEntities(player, box, e -> e instanceof Projectile);
-
-        for (Entity entity : projectiles) {
-            if (((Projectile) entity).getOwner() == player) {
-                continue;
-            }
-            effects.add(EffectPacket.Entry.of(entity));
-            entity.discard();
-        }
-
-        if (!effects.isEmpty()) {
-            sendEffects(level, player.position(), effects);
-        }
-    }
-
-    /**
-     * 斩击无法被防御：
-     *  1. magic 伤害源 —— 无视护甲，且没有 source 实体，盾牌无法格挡
-     *  2. 若被无敌帧 / 抗性等机制减免，直接把生命值强制扣到目标值
-     */
-    private static void applyUnblockable(LivingEntity living, float amount) {
-        DamageSource source = living.damageSources().magic();
-
-        if (living.isInvulnerableTo(source)) {
-            return;
-        }
-
-        float before = living.getHealth();
-        living.hurt(source, amount);
-
-        if (!living.isAlive()) {
-            return;
-        }
-
-        float expected = Math.max(0.0F, before - amount);
-        if (living.getHealth() - expected > 1.0E-3F) {
-            living.setHealth(expected);
-            if (expected <= 0.0F) {
-                living.die(source);
-            }
-        }
-    }
-
-    // ================= 自动斩落袭向玩家的远程攻击 =================
-    public static void autoDeflectProjectiles(MinecraftServer server) {
-        if (server == null) {
-            return;
-        }
-
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            ServerLevel level = player.serverLevel();
-            AABB box = player.getBoundingBox().inflate(DEFLECT_RANGE);
-
-            List<Entity> projectiles = level.getEntities(player, box, e -> e instanceof Projectile);
-
-            List<EffectPacket.Entry> effects = null;
-
-            for (Entity entity : projectiles) {
-                Projectile projectile = (Projectile) entity;
-
-                if (projectile.getOwner() == player) {
-                    continue;
-                }
-
-                Vec3 velocity = projectile.getDeltaMovement();
-                if (velocity.lengthSqr() < 1.0E-4) {
-                    continue;
-                }
-
-                Vec3 toPlayer = player.getBoundingBox().getCenter().subtract(projectile.position());
-                if (toPlayer.lengthSqr() < 1.0E-4) {
-                    continue;
-                }
-
-                double dot = velocity.normalize().dot(toPlayer.normalize());
-                if (dot < 0.75) {
-                    continue;
-                }
-
-                if (effects == null) {
-                    effects = new ArrayList<>();
-                }
-                effects.add(EffectPacket.Entry.of(entity));
-                entity.discard();
-            }
-
-            if (effects != null) {
-                sendEffects(level, player.position(), effects);
-            }
-        }
-    }
-
-    // ================= 广播特效 =================
-    private static void sendEffects(ServerLevel level, Vec3 center, List<EffectPacket.Entry> effects) {
-        for (ServerPlayer viewer : level.players()) {
-            if (viewer.distanceToSqr(center) <= 64.0 * 64.0) {
-                HachiNetwork.sendTo(viewer, new EffectPacket(effects));
-            }
-        }
-    }
-}
-EOF
-
-cat > src/main/java/com/example/hachi/network/HachiNetwork.java <<'EOF'
-package com.example.hachi.network;
-
-import com.example.hachi.HachiMod;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
-
-public final class HachiNetwork {
-
-    private static final String VERSION = "1";
-
-    public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(HachiMod.MODID, "main"),
-            () -> VERSION,
-            VERSION::equals,
-            VERSION::equals);
-
-    private HachiNetwork() {
-    }
-
-    public static void init() {
-        int id = 0;
-        CHANNEL.registerMessage(id++, SlashPacket.class,
-                SlashPacket::encode, SlashPacket::decode, SlashPacket::handle);
-        CHANNEL.registerMessage(id++, EffectPacket.class,
-                EffectPacket::encode, EffectPacket::decode, EffectPacket::handle);
-    }
-
-    public static void sendTo(ServerPlayer player, Object message) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
-    }
-}
-EOF
-
-cat > src/main/java/com/example/hachi/network/SlashPacket.java <<'EOF'
-package com.example.hachi.network;
-
-import com.example.hachi.HachiSlash;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
-
-import java.util.function.Supplier;
-
-/** 客户端 -> 服务端：请求释放『捌』（空包） */
-public record SlashPacket() {
-
-    public static void encode(SlashPacket msg, FriendlyByteBuf buf) {
-    }
-
-    public static SlashPacket decode(FriendlyByteBuf buf) {
-        return new SlashPacket();
-    }
-
-    public static void handle(SlashPacket msg, Supplier<NetworkEvent.Context> ctx) {
-        NetworkEvent.Context context = ctx.get();
-        context.enqueueWork(() -> {
-            ServerPlayer player = context.getSender();
-            if (player != null) {
-                HachiSlash.performSlash(player);
-            }
-        });
-        context.setPacketHandled(true);
-    }
-}
-EOF
-
-cat > src/main/java/com/example/hachi/network/EffectPacket.java <<'EOF'
-package com.example.hachi.network;
-
-import com.example.hachi.client.SlashEffects;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.world.entity.Entity;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Supplier;
-
-/** 服务端 -> 客户端：一次斩击的所有落点（客户端据此画发光线条） */
-public record EffectPacket(List<Entry> entries) {
-
-    public record Entry(int id, double x, double y, double z, float width, float height) {
-        public static Entry of(Entity entity) {
-            return new Entry(
-                    entity.getId(),
-                    entity.getX(), entity.getY(), entity.getZ(),
-                    entity.getBbWidth(), entity.getBbHeight());
-        }
-    }
-
-    public static void encode(EffectPacket msg, FriendlyByteBuf buf) {
-        buf.writeVarInt(msg.entries.size());
-        for (Entry e : msg.entries) {
-            buf.writeVarInt(e.id);
-            buf.writeDouble(e.x);
-            buf.writeDouble(e.y);
-            buf.writeDouble(e.z);
-            buf.writeFloat(e.width);
-            buf.writeFloat(e.height);
-        }
-    }
-
-    public static EffectPacket decode(FriendlyByteBuf buf) {
-        int n = buf.readVarInt();
-        List<Entry> list = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            list.add(new Entry(
-                    buf.readVarInt(),
-                    buf.readDouble(), buf.readDouble(), buf.readDouble(),
-                    buf.readFloat(), buf.readFloat()));
-        }
-        return new EffectPacket(list);
-    }
-
-    public static void handle(EffectPacket msg, Supplier<NetworkEvent.Context> ctx) {
-        NetworkEvent.Context context = ctx.get();
-        context.enqueueWork(() ->
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                        () -> () -> SlashEffects.add(msg.entries())));
-        context.setPacketHandled(true);
-    }
-}
-EOF
-
-cat > src/main/java/com/example/hachi/client/HachiKeys.java <<'EOF'
-package com.example.hachi.client;
-
-import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.KeyMapping;import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
-import org.lwjgl.glfw.GLFW;
-
-public final class HachiKeys {
-
-    public static final String CATEGORY = "key.categories.hachi";
-
-    public static KeyMapping SLASH;
-
-    private HachiKeys() {
-    }
-
-    public static void register(RegisterKeyMappingsEvent event) {
-        SLASH = new KeyMapping(
-                "key.hachi.slash",
-                InputConstants.Type.KEYSYM,
-                GLFW.GLFW_KEY_R,
-                CATEGORY);
-        event.register(SLASH);
-    }
-}
-EOF
-
-cat > src/main/java/com/example/hachi/client/HachiClient.java <<'EOF'
-package com.example.hachi.client;
-
-import com.example.hachi.HachiMod;
-import com.example.hachi.network.HachiNetwork;
-import com.example.hachi.network.SlashPacket;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.PacketDistributor;
-
-public final class HachiClient {
-
-    private HachiClient() {
-    }
-
-    /** 注册按键（MOD 事件总线） */
-    @Mod.EventBusSubscriber(modid = HachiMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
-    public static final class ModBus {
-
-        @SubscribeEvent
-        public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
-            HachiKeys.register(event);
-        }
-    }
-
-    /** 客户端每 tick 检查按键（Forge 事件总线） */
-    @Mod.EventBusSubscriber(modid = HachiMod.MODID, value = Dist.CLIENT)
-    public static final class ForgeBus {
-
-        @SubscribeEvent
-        public static void onClientTick(TickEvent.ClientTickEvent event) {
-            if (event.phase != TickEvent.Phase.END) {
-                return;
-            }
-            while (HachiKeys.SLASH != null && HachiKeys.SLASH.consumeClick()) {
-                HachiNetwork.CHANNEL.send(PacketDistributor.SERVER.noArg(), new SlashPacket());
-            }
-        }
-    }
-}
-EOF
-
-cat > src/main/java/com/example/hachi/client/SlashEffect.java <<'EOF'
-package com.example.hachi.client;
-
-import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
-
-/**
- * 一次斩击落在某个实体身上的发光线条。
- * 线条坐标相对于实体脚底位置，纯客户端数据。
- */
-public final class SlashEffect {
-
-    /** 线条存活时间：2 tick，伤害结算后立刻消失 */
-    public static final int LIFETIME_TICKS = 2;
-
-    public record Raw(int entityId, double x, double y, double z, float width, float height) {
-    }
-
-    /** isRed = true 表示红线（红光 + 黑芯），false 表示白线（纯白发光） */
-    public record Line(Vec3 from, Vec3 to, boolean isRed) {
-    }
-
-    private final int entityId;
-    private final double baseX;
-    private final double baseY;
-    private final double baseZ;
-    private final long expireAt;
-    private final List<Line> lines;
-
-    private SlashEffect(int entityId, double baseX, double baseY, double baseZ,
-                        long expireAt, List<Line> lines) {
-        this.entityId = entityId;
-        this.baseX = baseX;
-        this.baseY = baseY;
-        this.baseZ = baseZ;
-        this.expireAt = expireAt;
-        this.lines = lines;
-    }
-
-    public int entityId() {
-        return entityId;
-    }
-
-    public double baseX() {
-        return baseX;
-    }
-
-    public double baseY() {
-        return baseY;
-    }
-
-    public double baseZ() {
-        return baseZ;
-    }
-
-    public long expireAt() {
-        return expireAt;
-    }
-
-    public List<Line> lines() {
-        return lines;
-    }
-
-    /** 在实体身体范围内随机生成 1~2 条随机方向的线条 */
-    public static SlashEffect create(Raw raw, long now) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-
-        double bodyWidth = Math.max(0.25, raw.width());
-        double bodyHeight = Math.max(0.30, raw.height());
-        double size = Math.max(bodyWidth, bodyHeight);
-
-        int count = random.nextBoolean() ? 1 : 2;
-        List<Line> lines = new ArrayList<>(count);
-
-        for (int i = 0; i < count; i++) {
-            double cx = (random.nextDouble() - 0.5) * bodyWidth * 0.7;
-            double cy = (0.20 + random.nextDouble() * 0.60) * bodyHeight;
-            double cz = (random.nextDouble() - 0.5) * bodyWidth * 0.7;
-            Vec3 center = new Vec3(cx, cy, cz);
-
-            double theta = random.nextDouble() * Math.PI * 2;
-            double u = random.nextDouble() * 2.0 - 1.0;
-            double phi = Math.acos(u);
-            Vec3 direction = new Vec3(
-                    Math.sin(phi) * Math.cos(theta),
-                    Math.cos(phi),
-                    Math.sin(phi) * Math.sin(theta)).normalize();
-
-            double length = Math.max(0.35, size * (0.60 + random.nextDouble() * 0.50));
-
-            Vec3 from = center.add(direction.scale(length * 0.5));
-            Vec3 to = center.add(direction.scale(-length * 0.5));
-
-            lines.add(new Line(from, to, random.nextBoolean()));
-        }
-
-        return new SlashEffect(raw.entityId(), raw.x(), raw.y(), raw.z(),
-                now + LIFETIME_TICKS, lines);
-    }
-}
-EOF
-
-cat > src/main/java/com/example/hachi/client/SlashEffects.java <<'EOF'
-package com.example.hachi.client;
-
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.List;
-
-public final class SlashEffects {
-
-    private static final List<SlashEffect> EFFECTS = new ArrayList<>();
-
-    private SlashEffects() {
-    }
-
-    public static void add(List<SlashEffect.Raw> raws) {
-        ClientLevel level = Minecraft.getInstance().level;
-        if (level == null) {
-            return;
-        }
-        long now = level.getGameTime();
-        for (SlashEffect.Raw raw : raws) {
-            EFFECTS.add(SlashEffect.create(raw, now));
-        }
-    }
-
-    public static List<SlashEffect> get() {
-        return EFFECTS;
-    }
-
-    public static void clear() {
-        EFFECTS.clear();
-    }
-
-    /** 与 EffectPacket.Entry 对齐的转换 */
-    public static SlashEffect.Raw raw(int id, Vec3 pos, float width, float height) {
-        return new SlashEffect.Raw(id, pos.x, pos.y, pos.z, width, height);
-    }
-}
-EOF
-
-cat > src/main/java/com/example/hachi/client/SlashRenderer.java <<'EOF'
-package com.example.hachi.client;
-
-import com.example.hachi.HachiMod;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.Tesselator;
-import net.minecraft.client.renderer.VertexFormat;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormat;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.joml.Matrix4f;
-
-import java.util.List;
-
-@Mod.EventBusSubscriber(modid = HachiMod.MODID, value = Dist.CLIENT)
-public final class SlashRenderer {
-
-    /** 内层核心线宽（格） */
-    private static final double CORE_WIDTH = 0.055;
-
-    /** 外层光晕线宽（格） */
-    private static final double GLOW_WIDTH = 0.17;
-
-    /** 沿长度方向切分段数 */
-    private static final int SEGMENTS = 18;
-
-    private SlashRenderer() {
-    }
-
-    @SubscribeEvent
-    public static void onRenderLevelStage(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
-            return;
-        }
-
-        ClientLevel level = Minecraft.getInstance().level;
-        if (level == null) {
-            return;
-        }
-
-        List<SlashEffect> effects = SlashEffects.get();
-        long time = level.getGameTime();
-        effects.removeIf(effect -> time >= effect.expireAt());
-        if (effects.isEmpty()) {
-            return;
-        }
-
-        PoseStack poseStack = event.getPoseStack();
-        Vec3 camera = event.getCamera().getPosition();
-
-        poseStack.pushPose();
-        poseStack.translate(-camera.x, -camera.y, -camera.z);
-        Matrix4f matrix = poseStack.last().pose();
-
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.enableBlend();
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.disableCull();
-
-        float partialTick = event.getPartialTick();
-
-        // ============ 第一遍：加法混合（发光层） ============
-        RenderSystem.blendFuncSeparate(
-                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
-                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilderHolder.begin();
-        drawAll(matrix, level, effects, camera, partialTick, true);
-        tesselator.end();
-
-        // ============ 第二遍：普通混合（只有红线的黑芯） ============
-        RenderSystem.blendFuncSeparate(
-                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-
-        BufferBuilderHolder.begin();
-        drawAll(matrix, level, effects, camera, partialTick, false);
-        tesselator.end();
-
-        RenderSystem.enableCull();
-        RenderSystem.depthMask(true);
-        RenderSystem.enableDepthTest();
-        RenderSystem.disableBlend();
-
-        poseStack.popPose();
-    }
-
-    private static void drawAll(Matrix4f matrix, ClientLevel level, List<SlashEffect> effects,
-                                Vec3 camera, float partialTick, boolean additivePass) {
-        net.minecraft.client.renderer.BufferBuilder buffer =
-                Tesselator.getInstance().getBuilder();
-
-        for (SlashEffect effect : effects) {
-            Vec3 base = resolveBase(level, effect, partialTick);
-            for (SlashEffect.Line line : effect.lines()) {
-                Vec3 from = base.add(line.from());
-                Vec3 to = base.add(line.to());
-
-                if (additivePass) {
-                    if (line.isRed()) {
-                        addLens(buffer, matrix, from, to, camera, GLOW_WIDTH, 0.55F, 255, 40, 40);
-                    } else {
-                        addLens(buffer, matrix, from, to, camera, GLOW_WIDTH, 0.55F, 255, 255, 255);
-                        addLens(buffer, matrix, from, to, camera, CORE_WIDTH, 1.00F, 255, 255, 255);
-                    }
-                } else {
-                    if (line.isRed()) {
-                        addLens(buffer, matrix, from, to, camera, CORE_WIDTH, 1.00F, 0, 0, 0);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * 画一条「中间宽、两头尖」的扁平柳叶形。
-     * 宽度 w(t) = maxWidth * sin(PI * t)，两端为 0（尖头）。
-     */
-    private static void addLens(net.minecraft.client.renderer.BufferBuilder buffer, Matrix4f matrix,
-                                Vec3 from, Vec3 to, Vec3 camera,
-                                double maxWidth, float alpha,
-                                int r, int g, int b) {
-        Vec3 delta = to.subtract(from);
-        double length = delta.length();
-        if (length < 1.0E-4) {
-            return;
-        }
-
-        Vec3 dir = delta.scale(1.0 / length);
-        Vec3 mid = from.add(to).scale(0.5);
-        Vec3 toCam = camera.subtract(mid).normalize();
-
-        Vec3 perp = dir.cross(toCam);
-        if (perp.lengthSqr() < 1.0E-6) {
-            perp = dir.cross(new Vec3(0.0, 1.0, 0.0));
-        }
-        if (perp.lengthSqr() < 1.0E-6) {
-            return;
-        }
-        perp = perp.normalize();
-
-        int a = (int) (alpha * 255.0F);
-        if (a <= 0) {
-            return;
-        }
-
-        for (int i = 0; i < SEGMENTS; i++) {
-            double t0 = (double) i / SEGMENTS;
-            double t1 = (double) (i + 1) / SEGMENTS;
-            double w0 = Math.sin(Math.PI * t0) * maxWidth * 0.5;
-            double w1 = Math.sin(Math.PI * t1) * maxWidth * 0.5;
-
-            Vec3 p0 = from.add(dir.scale(length * t0));
-            Vec3 p1 = from.add(dir.scale(length * t1));
-
-            Vec3 p0a = p0.add(perp.scale(w0));
-            Vec3 p0b = p0.add(perp.scale(-w0));
-            Vec3 p1a = p1.add(perp.scale(w1));
-            Vec3 p1b = p1.add(perp.scale(-w1));
-
-            tri(buffer, matrix, p0a, p1a, p1b, r, g, b, a);
-            tri(buffer, matrix, p0a, p1b, p0b, r, g, b, a);
-        }
-    }
-
-    private static void tri(net.minecraft.client.renderer.BufferBuilder buffer, Matrix4f matrix,
-                            Vec3 p1, Vec3 p2, Vec3 p3,
-                            int r, int g, int b, int a) {
-        vertex(buffer, matrix, p1, r, g, b, a);
-        vertex(buffer, matrix, p2, r, g, b, a);
-        vertex(buffer, matrix, p3, r, g, b, a);
-    }
-
-    private static void vertex(net.minecraft.client.renderer.BufferBuilder buffer, Matrix4f matrix,
-                               Vec3 pos, int r, int g, int b, int a) {
-        buffer.vertex(matrix, (float) pos.x, (float) pos.y, (float) pos.z)
-                .color(r, g, b, a)
-                .endVertex();
-    }
-
-    private static Vec3 resolveBase(ClientLevel level, SlashEffect effect, float partialTick) {
-        Entity entity = level.getEntity(effect.entityId());
-        if (entity != null && entity.isAlive()) {
-            double x = Mth.lerp(partialTick, entity.xOld, entity.getX());
-            double y = Mth.lerp(partialTick, entity.yOld, entity.getY());
-            double z = Mth.lerp(partialTick, entity.zOld, entity.getZ());
-            return new Vec3(x, y, z);
-        }
-        return new Vec3(effect.baseX(), effect.baseY(), effect.baseZ());
-    }
-
-    /** 负责开启一次 BufferBuilder 批次 */
-    private static final class BufferBuilderHolder {
-        private BufferBuilderHolder() {
-        }
-
-        static void begin() {
-            Tesselator.getInstance().getBuilder()
-                    .begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-        }
-    }
-}
-EOF
-
-echo "全部 Forge 源码生成完毕"
+          }
+          EOF
+
+          cat > src/main/resources/assets/hachi/lang/zh_cn.json <<'EOF'
+          {
+            "key.categories.hachi": "『捌』斩击",
+            "key.hachi.slash": "释放『捌』"
+          }
+          EOF
+
+          cat > src/main/resources/assets/hachi/lang/en_us.json <<'EOF'
+          {
+            "key.categories.hachi": "Hachi Slash",
+            "key.hachi.slash": "Perform Hachi"
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/HachiMod.java <<'EOF'
+          package com.example.hachi;
+
+          import com.example.hachi.network.HachiNetwork;
+          import net.minecraftforge.common.MinecraftForge;
+          import net.minecraftforge.event.TickEvent;
+          import net.minecraftforge.eventbus.api.SubscribeEvent;
+          import net.minecraftforge.fml.common.Mod;
+
+          @Mod(HachiMod.MODID)
+          public class HachiMod {
+
+              public static final String MODID = "hachi";
+
+              public HachiMod() {
+                  HachiNetwork.init();
+                  MinecraftForge.EVENT_BUS.register(this);
+              }
+
+              @SubscribeEvent
+              public void onServerTick(TickEvent.ServerTickEvent event) {
+                  if (event.phase == TickEvent.Phase.END) {
+                      HachiSlash.autoDeflectProjectiles(event.getServer());
+                  }
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/HachiSlash.java <<'EOF'
+          package com.example.hachi;
+
+          import com.example.hachi.network.EffectPacket;
+          import com.example.hachi.network.HachiNetwork;
+          import net.minecraft.server.MinecraftServer;
+          import net.minecraft.server.level.ServerLevel;
+          import net.minecraft.server.level.ServerPlayer;
+          import net.minecraft.world.damagesource.DamageSource;
+          import net.minecraft.world.entity.Entity;
+          import net.minecraft.world.entity.LivingEntity;
+          import net.minecraft.world.entity.Mob;
+          import net.minecraft.world.entity.player.Player;
+          import net.minecraft.world.entity.projectile.Projectile;
+          import net.minecraft.world.phys.AABB;
+          import net.minecraft.world.phys.Vec3;
+
+          import java.util.ArrayList;
+          import java.util.List;
+          import java.util.concurrent.ThreadLocalRandom;
+
+          public final class HachiSlash {
+
+              /** 斩击范围：前方长 10 格 */
+              public static final double LENGTH = 10.0;
+
+              /** 斩击范围：宽 5 格 */
+              public static final double WIDTH = 5.0;
+
+              /** 斩击范围：高 3 格 */
+              public static final double HEIGHT = 3.0;
+
+              /** 固定伤害 */
+              public static final float FIXED_DAMAGE = 5.0F;
+
+              /** 额外伤害 = 当前生命值 × 5% */
+              public static final float DAMAGE_RATIO = 0.05F;
+
+              /** 是否对其他玩家生效 */
+              public static final boolean HIT_PLAYERS = false;
+
+              /** 自动斩落远程攻击的检测半径 */
+              public static final double DEFLECT_RANGE = 6.0;
+
+              private HachiSlash() {
+              }
+
+              // ================= 按键释放：随机命中 1 个 =================
+              public static void performSlash(ServerPlayer player) {
+                  ServerLevel level = player.serverLevel();
+
+                  Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
+                  Vec3 side = new Vec3(-forward.z, 0.0, forward.x);
+
+                  Vec3 start = player.position();
+                  Vec3 end = start.add(forward.scale(LENGTH));
+
+                  Vec3 a = start.add(side.scale(WIDTH / 2.0));
+                  Vec3 b = start.add(side.scale(-WIDTH / 2.0));
+                  Vec3 c = end.add(side.scale(WIDTH / 2.0));
+                  Vec3 d = end.add(side.scale(-WIDTH / 2.0));
+
+                  double minX = Math.min(Math.min(a.x, b.x), Math.min(c.x, d.x));
+                  double maxX = Math.max(Math.max(a.x, b.x), Math.max(c.x, d.x));
+                  double minZ = Math.min(Math.min(a.z, b.z), Math.min(c.z, d.z));
+                  double maxZ = Math.max(Math.max(a.z, b.z), Math.max(c.z, d.z));
+
+                  AABB box = new AABB(minX, player.getY() - 0.5, minZ, maxX, player.getY() + HEIGHT, maxZ);
+
+                  // 不破坏方块，也不做视线检测：前方被墙挡住时依然能锁定并斩中。
+                  List<Entity> entities = level.getEntities(player, box, e ->
+                          e != player
+                                  && e instanceof LivingEntity living
+                                  && living.isAlive()
+                                  && living.isAttackable()
+                                  && (HIT_PLAYERS || !(living instanceof Player)));
+
+                  if (entities.isEmpty()) {
+                      return;
+                  }
+
+                  // ===== 随机挑一个 =====
+                  Entity target = entities.get(ThreadLocalRandom.current().nextInt(entities.size()));
+                  LivingEntity living = (LivingEntity) target;
+
+                  float amount = FIXED_DAMAGE + living.getHealth() * DAMAGE_RATIO;
+                  applyUnblockable(living, amount);
+
+                  if (living instanceof Mob mob && living.isAlive()) {
+                      mob.setTarget(player);
+                  }
+
+                  List<EffectPacket.Entry> effects = new ArrayList<>(1);
+                  effects.add(EffectPacket.Entry.of(target));
+                  sendEffects(level, player.position(), effects);
+              }
+
+              /**
+               * 斩击无法被防御：
+               *  1. magic 伤害源 —— 无视护甲，且没有 source 实体，盾牌无法格挡
+               *  2. 若被无敌帧 / 抗性等机制减免，直接把生命值强制扣到目标值
+               */
+              private static void applyUnblockable(LivingEntity living, float amount) {
+                  DamageSource source = living.damageSources().magic();
+
+                  if (living.isInvulnerableTo(source)) {
+                      return;
+                  }
+
+                  float before = living.getHealth();
+                  living.hurt(source, amount);
+
+                  if (!living.isAlive()) {
+                      return;
+                  }
+
+                  float expected = Math.max(0.0F, before - amount);
+                  if (living.getHealth() - expected > 1.0E-3F) {
+                      living.setHealth(expected);
+                      if (expected <= 0.0F) {
+                          living.die(source);
+                      }
+                  }
+              }
+
+              // ================= 自动斩落袭向玩家的远程攻击 =================
+              public static void autoDeflectProjectiles(MinecraftServer server) {
+                  if (server == null) {
+                      return;
+                  }
+
+                  for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                      ServerLevel level = player.serverLevel();
+                      AABB box = player.getBoundingBox().inflate(DEFLECT_RANGE);
+
+                      List<Entity> projectiles = level.getEntities(player, box, e -> e instanceof Projectile);
+
+                      List<EffectPacket.Entry> effects = null;
+
+                      for (Entity entity : projectiles) {
+                          Projectile projectile = (Projectile) entity;
+
+                          if (projectile.getOwner() == player) {
+                              continue;
+                          }
+
+                          Vec3 velocity = projectile.getDeltaMovement();
+                          if (velocity.lengthSqr() < 1.0E-4) {
+                              continue;
+                          }
+
+                          Vec3 toPlayer = player.getBoundingBox().getCenter().subtract(projectile.position());
+                          if (toPlayer.lengthSqr() < 1.0E-4) {
+                              continue;
+                          }
+
+                          double dot = velocity.normalize().dot(toPlayer.normalize());
+                          if (dot < 0.75) {
+                              continue;
+                          }
+
+                          if (effects == null) {
+                              effects = new ArrayList<>();
+                          }
+                          effects.add(EffectPacket.Entry.of(entity));
+                          entity.discard();
+                      }
+
+                      if (effects != null) {
+                          sendEffects(level, player.position(), effects);
+                      }
+                  }
+              }
+
+              // ================= 广播特效 =================
+              private static void sendEffects(ServerLevel level, Vec3 center, List<EffectPacket.Entry> effects) {
+                  for (ServerPlayer viewer : level.players()) {
+                      if (viewer.distanceToSqr(center) <= 64.0 * 64.0) {
+                          HachiNetwork.sendTo(viewer, new EffectPacket(effects));
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/network/HachiNetwork.java <<'EOF'
+          package com.example.hachi.network;
+
+          import com.example.hachi.HachiMod;
+          import net.minecraft.resources.ResourceLocation;
+          import net.minecraft.server.level.ServerPlayer;
+          import net.minecraftforge.network.NetworkRegistry;
+          import net.minecraftforge.network.PacketDistributor;
+          import net.minecraftforge.network.simple.SimpleChannel;
+
+          public final class HachiNetwork {
+
+              private static final String VERSION = "1";
+
+              public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
+                      new ResourceLocation(HachiMod.MODID, "main"),
+                      () -> VERSION,
+                      VERSION::equals,
+                      VERSION::equals);
+
+              private HachiNetwork() {
+              }
+
+              public static void init() {
+                  int id = 0;
+                  CHANNEL.registerMessage(id++, SlashPacket.class,
+                          SlashPacket::encode, SlashPacket::decode, SlashPacket::handle);
+                  CHANNEL.registerMessage(id++, EffectPacket.class,
+                          EffectPacket::encode, EffectPacket::decode, EffectPacket::handle);
+              }
+
+              public static void sendTo(ServerPlayer player, Object message) {
+                  CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/network/SlashPacket.java <<'EOF'
+          package com.example.hachi.network;
+
+          import com.example.hachi.HachiSlash;
+          import net.minecraft.network.FriendlyByteBuf;
+          import net.minecraft.server.level.ServerPlayer;
+          import net.minecraftforge.network.NetworkEvent;
+
+          import java.util.function.Supplier;
+
+          /** 客户端 -> 服务端：请求释放『捌』（空包） */
+          public record SlashPacket() {
+
+              public static void encode(SlashPacket msg, FriendlyByteBuf buf) {
+              }
+
+              public static SlashPacket decode(FriendlyByteBuf buf) {
+                  return new SlashPacket();
+              }
+
+              public static void handle(SlashPacket msg, Supplier<NetworkEvent.Context> ctx) {
+                  NetworkEvent.Context context = ctx.get();
+                  context.enqueueWork(() -> {
+                      ServerPlayer player = context.getSender();
+                      if (player != null) {
+                          HachiSlash.performSlash(player);
+                      }
+                  });
+                  context.setPacketHandled(true);
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/network/EffectPacket.java <<'EOF'
+          package com.example.hachi.network;
+
+          import com.example.hachi.client.SlashEffect;
+          import com.example.hachi.client.SlashEffects;
+          import net.minecraft.network.FriendlyByteBuf;
+          import net.minecraft.world.entity.Entity;
+          import net.minecraftforge.api.distmarker.Dist;
+          import net.minecraftforge.fml.DistExecutor;
+          import net.minecraftforge.network.NetworkEvent;
+
+          import java.util.ArrayList;
+          import java.util.List;
+          import java.util.function.Supplier;
+
+          /** 服务端 -> 客户端：一次斩击的所有落点（客户端据此画发光线条） */
+          public record EffectPacket(List<Entry> entries) {
+
+              public record Entry(int id, double x, double y, double z, float width, float height) {
+                  public static Entry of(Entity entity) {
+                      return new Entry(
+                              entity.getId(),
+                              entity.getX(), entity.getY(), entity.getZ(),
+                              entity.getBbWidth(), entity.getBbHeight());
+                  }
+              }
+
+              public static void encode(EffectPacket msg, FriendlyByteBuf buf) {
+                  buf.writeVarInt(msg.entries.size());
+                  for (Entry e : msg.entries) {
+                      buf.writeVarInt(e.id);
+                      buf.writeDouble(e.x);
+                      buf.writeDouble(e.y);
+                      buf.writeDouble(e.z);
+                      buf.writeFloat(e.width);
+                      buf.writeFloat(e.height);
+                  }
+              }
+
+              public static EffectPacket decode(FriendlyByteBuf buf) {
+                  int n = buf.readVarInt();
+                  List<Entry> list = new ArrayList<>(n);
+                  for (int i = 0; i < n; i++) {
+                      list.add(new Entry(
+                              buf.readVarInt(),
+                              buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                              buf.readFloat(), buf.readFloat()));
+                  }
+                  return new EffectPacket(list);
+              }
+
+              public static void handle(EffectPacket msg, Supplier<NetworkEvent.Context> ctx) {
+                  NetworkEvent.Context context = ctx.get();
+                  context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+                      List<SlashEffect.Raw> raws = new ArrayList<>(msg.entries().size());
+                      for (Entry e : msg.entries()) {
+                          raws.add(new SlashEffect.Raw(e.id(), e.x(), e.y(), e.z(), e.width(), e.height()));
+                      }
+                      SlashEffects.add(raws);
+                  }));
+                  context.setPacketHandled(true);
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/client/HachiKeys.java <<package com.example.hachi.client;
+
+          import com.mojang.blaze3d.platform.InputConstants;
+          import net.minecraft.client.KeyMapping;
+          import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+          import org.lwjgl.glfw.GLFW;
+
+          public final class HachiKeys {
+
+              public static final String CATEGORY = "key.categories.hachi";
+
+              public static KeyMapping SLASH;
+
+              private HachiKeys() {
+              }
+
+              public static void register(RegisterKeyMappingsEvent event) {
+                  SLASH = new KeyMapping(
+                          "key.hachi.slash",
+                          InputConstants.Type.KEYSYM,
+                          GLFW.GLFW_KEY_R,
+                          CATEGORY);
+                  event.register(SLASH);
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/client/HachiClient.java <<'EOF'
+          package com.example.hachi.client;
+
+          import com.example.hachi.HachiMod;
+          import com.example.hachi.network.HachiNetwork;
+          import com.example.hachi.network.SlashPacket;
+          import net.minecraftforge.api.distmarker.Dist;
+          import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+          import net.minecraftforge.event.TickEvent;
+          import net.minecraftforge.eventbus.api.SubscribeEvent;
+          import net.minecraftforge.fml.common.Mod;
+          import net.minecraftforge.network.PacketDistributor;
+
+          public final class HachiClient {
+
+              private HachiClient() {
+              }
+
+              /** 注册按键（MOD 事件总线） */
+              @Mod.EventBusSubscriber(modid = HachiMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+              public static final class ModBus {
+
+                  @SubscribeEvent
+                  public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+                      HachiKeys.register(event);
+                  }
+              }
+
+              /** 客户端每 tick 检查按键（Forge 事件总线） */
+              @Mod.EventBusSubscriber(modid = HachiMod.MODID, value = Dist.CLIENT)
+              public static final class ForgeBus {
+
+                  @SubscribeEvent
+                  public static void onClientTick(TickEvent.ClientTickEvent event) {
+                      if (event.phase != TickEvent.Phase.END) {
+                          return;
+                      }
+                      while (HachiKeys.SLASH != null && HachiKeys.SLASH.consumeClick()) {
+                          HachiNetwork.CHANNEL.send(PacketDistributor.SERVER.noArg(), new SlashPacket());
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/client/SlashEffect.java <<'EOF'
+          package com.example.hachi.client;
+
+          import net.minecraft.world.phys.Vec3;
+
+          import java.util.ArrayList;
+          import java.util.List;
+          import java.util.concurrent.ThreadLocalRandom;
+
+          /**
+           * 一次斩击的特效数据（纯客户端）。
+           * 一次命中只有 1~2 条线：
+           *   - 1 条：随机方向
+           *   - 2 条：十（正交）或 ╳（正交旋转 45°），整体可倾斜
+           * 配色固定：红色 = 红色发光 + 黑色芯，白色 = 纯白发光。
+           */
+          public final class SlashEffect {
+
+              /** 存活 3 tick（0.15 秒） */
+              public static final int LIFETIME_TICKS = 3;
+
+              public record Raw(int entityId, double x, double y, double z, float width, float height) {
+              }
+
+              /** 一条线：起止点相对实体脚底、是否红色、线宽倍数 */
+              public record Line(Vec3 from, Vec3 to, boolean isRed, float widthScale) {
+              }
+
+              private final int entityId;
+              private final double baseX;
+              private final double baseY;
+              private final double baseZ;
+              private final long expireAt;
+              private final List<Line> lines;
+
+              private SlashEffect(int entityId, double baseX, double baseY, double baseZ,
+                                  long expireAt, List<Line> lines) {
+                  this.entityId = entityId;
+                  this.baseX = baseX;
+                  this.baseY = baseY;
+                  this.baseZ = baseZ;
+                  this.expireAt = expireAt;
+                  this.lines = lines;
+              }
+
+              public int entityId() {
+                  return entityId;
+              }
+
+              public double baseX() {
+                  return baseX;
+              }
+
+              public double baseY() {
+                  return baseY;
+              }
+
+              public double baseZ() {
+                  return baseZ;
+              }
+
+              public long expireAt() {
+                  return expireAt;
+              }
+
+              public List<Line> lines() {
+                  return lines;
+              }
+
+              /** 生成一次命中特效：1~2 条线 */
+              public static SlashEffect create(Raw raw, long now) {
+                  ThreadLocalRandom rnd = ThreadLocalRandom.current();
+
+                  double bw = Math.max(0.25, raw.width());
+                  double bh = Math.max(0.30, raw.height());
+                  double size = Math.max(bw, bh);
+
+                  List<Line> lines = new ArrayList<>(2);
+
+                  // 线中心在身体正中
+                  Vec3 center = new Vec3(0.0, bh * 0.5, 0.0);
+
+                  // 线长：随体型放大
+                  double len = Math.max(0.85, size * (1.15 + rnd.nextDouble() * 0.55));
+                  double half = len * 0.5;
+
+                  boolean twoLines = rnd.nextBoolean();
+
+                  if (!twoLines) {
+                      // ===== 1 条：完全随机方向 =====
+                      Vec3 dir = randomDirection(rnd);
+                      lines.add(new Line(
+                              center.add(dir.scale(half)),
+                              center.add(dir.scale(-half)),
+                              rnd.nextBoolean(),
+                              1.0F));
+                  } else {
+                      // ===== 2 条：十 或 ╳，整体随机倾斜 =====
+                      // 法线略微压扁 y，让十字更容易正对玩家
+                      Vec3 n = randomDirection(rnd);
+                      n = new Vec3(n.x, n.y * 0.55, n.z);
+                      if (n.lengthSqr() < 1.0E-6) {
+                          n = new Vec3(0.0, 0.0, 1.0);
+                      }
+                      n = n.normalize();
+
+                      Vec3 ref = Math.abs(n.y) > 0.9 ? new Vec3(1.0, 0.0, 0.0) : new Vec3(0.0, 1.0, 0.0);
+                      Vec3 u = n.cross(ref);
+                      if (u.lengthSqr() < 1.0E-6) {
+                          u = new Vec3(1.0, 0.0, 0.0);
+                      }
+                      u = u.normalize();
+                      Vec3 v = n.cross(u).normalize();
+
+                      double baseAngle = rnd.nextDouble() * Math.PI * 2.0;
+                      // 十 = 0°，╳ = 45°
+                      double a0 = rnd.nextBoolean() ? baseAngle : baseAngle + Math.PI / 4.0;
+                      double a1 = a0 + Math.PI / 2.0;
+
+                      Vec3 d0 = u.scale(Math.cos(a0)).add(v.scale(Math.sin(a0))).normalize();
+                      Vec3 d1 = u.scale(Math.cos(a1)).add(v.scale(Math.sin(a1))).normalize();
+
+                      // 两条线各自独立随机红/白
+                      lines.add(new Line(
+                              center.add(d0.scale(half)),
+                              center.add(d0.scale(-half)),
+                              rnd.nextBoolean(),
+                              1.0F));
+                      lines.add(new Line(
+                              center.add(d1.scale(half)),
+                              center.add(d1.scale(-half)),
+                              rnd.nextBoolean(),
+                              1.0F));
+                  }
+
+                  return new SlashEffect(raw.entityId(), raw.x(), raw.y(), raw.z(),
+                          now + LIFETIME_TICKS, lines);
+              }
+
+              /** 球面均匀分布的随机方向 */
+              private static Vec3 randomDirection(ThreadLocalRandom rnd) {
+                  double theta = rnd.nextDouble() * Math.PI * 2.0;
+                  double u = rnd.nextDouble() * 2.0 - 1.0;
+                  double phi = Math.acos(u);
+                  return new Vec3(
+                          Math.sin(phi) * Math.cos(theta),
+                          Math.cos(phi),
+                          Math.sin(phi) * Math.sin(theta)).normalize();
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/client/SlashEffects.java <<'EOF'
+          package com.example.hachi.client;
+
+          import net.minecraft.client.Minecraft;
+          import net.minecraft.client.multiplayer.ClientLevel;
+
+          import java.util.ArrayList;
+          import java.util.List;
+
+          public final class SlashEffects {
+
+              private static final List<SlashEffect> EFFECTS = new ArrayList<>();
+
+              private SlashEffects() {
+              }
+
+              /** 服务端命中信息 -> 生成特效 */
+              public static void add(List<SlashEffect.Raw> raws) {
+                  ClientLevel level = Minecraft.getInstance().level;
+                  if (level == null) {
+                      return;
+                  }
+                  long now = level.getGameTime();
+                  for (SlashEffect.Raw raw : raws) {
+                      EFFECTS.add(SlashEffect.create(raw, now));
+                  }
+              }
+
+              public static List<SlashEffect> get() {
+                  return EFFECTS;
+              }
+
+              public static void clear() {
+                  EFFECTS.clear();
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/example/hachi/client/SlashRenderer.java <<'EOF'
+          package com.example.hachi.client;
+
+          import com.example.hachi.HachiMod;
+          import com.mojang.blaze3d.platform.GlStateManager;
+          import com.mojang.blaze3d.systems.RenderSystem;
+          import com.mojang.blaze3d.vertex.BufferBuilder;
+          import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+          import com.mojang.blaze3d.vertex.PoseStack;
+          import com.mojang.blaze3d.vertex.Tesselator;
+          import com.mojang.blaze3d.vertex.VertexFormat;
+          import net.minecraft.client.Minecraft;
+          import net.minecraft.client.renderer.GameRenderer;
+          import net.minecraft.client.multiplayer.ClientLevel;
+          import net.minecraft.util.Mth;
+          import net.minecraft.world.entity.Entity;
+          import net.minecraft.world.phys.Vec3;
+          import net.minecraftforge.api.distmarker.Dist;
+          import net.minecraftforge.client.event.RenderLevelStageEvent;
+          import net.minecraftforge.eventbus.api.SubscribeEvent;
+          import net.minecraftforge.fml.common.Mod;
+          import org.joml.Matrix4f;
+
+          import java.util.List;
+
+          @Mod.EventBusSubscriber(modid = HachiMod.MODID, value = Dist.CLIENT)
+          public final class SlashRenderer {
+
+              /** 内层核心线宽（格） */
+              private static final double CORE_WIDTH = 0.06;
+
+              /** 沿长度方向切分段数 */
+              private static final int SEGMENTS = 12;
+
+              private SlashRenderer() {
+              }
+
+              @SubscribeEvent
+              public static void onRenderLevelStage(RenderLevelStageEvent event) {
+                  if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+                      return;
+                  }
+
+                  ClientLevel level = Minecraft.getInstance().level;
+                  if (level == null) {
+                      return;
+                  }
+
+                  List<SlashEffect> effects = SlashEffects.get();
+                  long time = level.getGameTime();
+                  effects.removeIf(effect -> time >= effect.expireAt());
+                  if (effects.isEmpty()) {
+                      return;
+                  }
+
+                  PoseStack poseStack = event.getPoseStack();
+                  Vec3 camera = event.getCamera().getPosition();
+
+                  poseStack.pushPose();
+                  poseStack.translate(-camera.x, -camera.y, -camera.z);
+                  Matrix4f matrix = poseStack.last().pose();
+
+                  RenderSystem.setShader(GameRenderer::getPositionColorShader);
+                  RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+                  RenderSystem.enableBlend();
+                  RenderSystem.disableDepthTest();
+                  RenderSystem.depthMask(false);
+                  RenderSystem.disableCull();
+
+                  float partialTick = event.getPartialTick();
+
+                  Tesselator tesselator = Tesselator.getInstance();
+                  BufferBuilder buffer = tesselator.getBuilder();
+
+                  // ============ 第一遍：加法混合（4 层发光） ============
+                  RenderSystem.blendFuncSeparate(
+                          GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
+                          GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
+
+                  buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+                  drawAll(buffer, matrix, level, effects, camera, partialTick, time, true);
+                  tesselator.end();
+
+                  // ============ 第二遍：普通 alpha 混合（红线的黑色芯） ============
+                  RenderSystem.blendFuncSeparate(
+                          GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                          GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
+
+                  buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+                  drawAll(buffer, matrix, level, effects, camera, partialTick, time, false);
+                  tesselator.end();
+
+                  RenderSystem.enableCull();
+                  RenderSystem.depthMask(true);
+                  RenderSystem.enableDepthTest();
+                  RenderSystem.disableBlend();
+
+                  poseStack.popPose();
+              }
+
+              private static void drawAll(BufferBuilder buffer, Matrix4f matrix, ClientLevel level,
+                                          List<SlashEffect> effects, Vec3 camera,
+                                          float partialTick, long time, boolean additivePass) {
+                  for (SlashEffect effect : effects) {
+                      float fade = fade(effect, time);
+                      if (fade <= 0.0F) {
+                          continue;
+                      }
+
+                      Vec3 base = resolveBase(level, effect, partialTick);
+
+                      for (SlashEffect.Line line : effect.lines()) {
+                          Vec3 from = base.add(line.from());
+                          Vec3 to = base.add(line.to());
+                          float width = (float) (CORE_WIDTH * line.widthScale());
+                          drawItem(buffer, matrix, from, to, camera, width, fade, line.isRed(), additivePass);
+                      }
+                  }
+              }
+
+              /** 画一条线：红色 = 4 层红光 + 黑芯，白色 = 4 层纯白光 */
+              private static void drawItem(BufferBuilder buffer, Matrix4f matrix,
+                                           Vec3 from, Vec3 to, Vec3 camera,
+                                           float width, float alpha, boolean isRed, boolean additivePass) {
+                  if (additivePass) {
+                      // 由宽到窄、由淡到亮，四层叠加形成实心发光
+                      addLens(buffer, matrix, from, to, camera, width * 5.0, alpha * 0.30F, isRed ? 255 : 255, isRed ? 0 : 255, isRed ? 0 : 255);
+                      addLens(buffer, matrix, from, to, camera, width * 3.0, alpha * 0.50F, 255, isRed ? 0 : 255, isRed ? 0 : 255);
+                      addLens(buffer, matrix, from, to, camera, width * 1.8, alpha * 0.80F, 255, isRed ? 30 : 255, isRed ? 30 : 255);
+                      addLens(buffer, matrix, from, to, camera, width * 1.0, alpha * 1.00F, 255, isRed ? 60 : 255, isRed ? 60 : 255);
+                  } else if (isRed) {
+                      // 黑芯压在红光中间
+                      addLens(buffer, matrix, from, to, camera, width * 0.55, alpha, 0, 0, 0);
+                  }
+              }
+
+              /** 画一条「中间宽、两头尖」的扁平柳叶形 */
+              private static void addLens(BufferBuilder buffer, Matrix4f matrix,
+                                          Vec3 from, Vec3 to, Vec3 camera,
+                                          double maxWidth, float alpha,
+                                          int r, int g, int b) {
+                  Vec3 delta = to.subtract(from);
+                  double length = delta.length();
+                  if (length < 1.0E-4) {
+                      return;
+                  }
+
+                  Vec3 dir = delta.scale(1.0 / length);
+                  Vec3 mid = from.add(to).scale(0.5);
+                  Vec3 toCam = camera.subtract(mid).normalize();
+
+                  Vec3 perp = dir.cross(toCam);
+                  if (perp.lengthSqr() < 1.0E-6) {
+                      perp = dir.cross(new Vec3(0.0, 1.0, 0.0));
+                  }
+                  if (perp.lengthSqr() < 1.0E-6) {
+                      return;
+                  }
+                  perp = perp.normalize();
+
+                  int a = (int) (alpha * 255.0F);
+                  if (a <= 0) {
+                      return;
+                  }
+
+                  for (int i = 0; i < SEGMENTS; i++) {
+                      double t0 = (double) i / SEGMENTS;
+                      double t1 = (double) (i + 1) / SEGMENTS;
+                      double w0 = Math.sin(Math.PI * t0) * maxWidth * 0.5;
+                      double w1 = Math.sin(Math.PI * t1) * maxWidth * 0.5;
+
+                      Vec3 p0 = from.add(dir.scale(length * t0));
+                      Vec3 p1 = from.add(dir.scale(length * t1));
+
+                      Vec3 p0a = p0.add(perp.scale(w0));
+                      Vec3 p0b = p0.add(perp.scale(-w0));
+                      Vec3 p1a = p1.add(perp.scale(w1));
+                      Vec3 p1b = p1.add(perp.scale(-w1));
+
+                      tri(buffer, matrix, p0a, p1a, p1b, r, g, b, a);
+                      tri(buffer, matrix, p0a, p1b, p0b, r, g, b, a);
+                  }
+              }
+
+              private static float fade(SlashEffect effect, long time) {
+                  long remain = effect.expireAt() - time;
+                  if (remain <= 0) {
+                      return 0.0F;
+                  }
+                  return Math.min(1.0F, remain / (float) SlashEffect.LIFETIME_TICKS);
+              }
+
+              private static void tri(BufferBuilder buffer, Matrix4f matrix,
+                                      Vec3 p1, Vec3 p2, Vec3 p3,
+                                      int r, int g, int b, int a) {
+                  vertex(buffer, matrix, p1, r, g, b, a);
+                  vertex(buffer, matrix, p2, r, g, b, a);
+                  vertex(buffer, matrix, p3, r, g, b, a);
+              }
+
+              private static void vertex(BufferBuilder buffer, Matrix4f matrix, Vec3 pos,
+                                         int r, int g, int b, int a) {
+                  buffer.vertex(matrix, (float) pos.x, (float) pos.y, (float) pos.z)
+                          .color(r, g, b, a)
+                          .endVertex();
+              }
+
+              /** 实体还活着就跟着走，否则停在斩击瞬间的位置 */
+              private static Vec3 resolveBase(ClientLevel level, SlashEffect effect, float partialTick) {
+                  Entity entity = level.getEntity(effect.entityId());
+                  if (entity != null && entity.isAlive()) {
+                      double x = Mth.lerp(partialTick, entity.xOld, entity.getX());
+                      double y = Mth.lerp(partialTick, entity.yOld, entity.getY());
+                      double z = Mth.lerp(partialTick, entity.zOld, entity.getZ());
+                      return new Vec3(x, y, z);
+                  }
+                  return new Vec3(effect.baseX(), effect.baseY(), effect.baseZ());
+              }
+          }
+          EOF
+
+          gradle build --no-daemon --stacktrace --console=plain
+
+          echo '::group::build/libs'
+          ls -la build/libs
+          echo '::endgroup::'
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: hachi-jar
+          path: |
+            hachi/build/libs/*.jar
+            !hachi/build/libs/*-sources.jar
+          if-no-files-found: error
+          retention-days: 30
